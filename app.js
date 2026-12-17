@@ -223,7 +223,7 @@ function stopMic() {
   }
   if (quiz) quiz.listening = false;
 }
-const QUOTA = 3;
+const QUOTA = 5;
 function ensureSkills(item) {
   const skills = item.skills || {};
   const count = (value) => Math.max(0, Math.min(QUOTA, value | 0));
@@ -233,10 +233,6 @@ function ensureSkills(item) {
   item.status = item.skills.speaking >= QUOTA && item.skills.writing >= QUOTA && item.skills.meaning >= QUOTA
     ? "mastered"
     : total > 0 ? "reviewing" : "learning";
-}
-function quotaText(item) {
-  ensureSkills(item);
-  return `Pronunciation ${item.skills.speaking}/${QUOTA} · Typing ${item.skills.writing}/${QUOTA} · Understanding ${item.skills.meaning}/${QUOTA}`;
 }
 function practiceSkill(skill) {
   if (skill === "speaking") return "speaking";
@@ -339,7 +335,6 @@ function card(item) {
     <p class="en">${esc(item.english)}</p>
     ${item.notes ? `<p class="notes">${esc(item.notes)}</p>` : ""}
     <div class="chips"><span class="pill ${item.status}">${item.status}</span>
-      <span class="muted">${esc(quotaText(item))}</span>
       ${item.tags.map((tag) => `<button class="chip" type="button" data-tag="${esc(tag)}">${esc(tag)}</button>`).join("")}
     </div></div>
     <div class="actions">
@@ -520,7 +515,7 @@ function renderQuiz() {
       }).join("")}</div>` : ""}
       ${showType ? `<form id="typeForm" class="searchbar" style="margin-top:1rem"><input class="control" id="typed" lang="${q.answerKorean ? "ko" : "en"}" placeholder="${q.answerKorean ? "한국어" : "English"}" ${quiz.grade ? "disabled" : ""}><button class="solid" ${quiz.grade ? "disabled" : ""}>Check</button></form>` : ""}
       ${showMic ? `<div class="mic-wrap"><button class="mic${quiz.listening ? " live" : ""}" id="micBtn" type="button" aria-label="Start microphone">${MIC}</button><p class="muted">${quiz.listening ? "Listening…" : "Tap the mic and say it in Korean"}</p><p id="heard" lang="ko">${quiz.heard ? `Heard: ${esc(quiz.heard)}` : ""}</p>${quiz.micError ? `<p class="bad-text">${esc(quiz.micError)}</p>` : ""}<button class="linkish" id="typeInstead" type="button">Type it instead</button></div>` : ""}
-      ${quiz.grade ? `<div class="feedback"><p class="${quiz.grade.correct ? "good-text" : "bad-text"}">${quiz.grade.correct ? "Correct" : "Not quite"}</p>${q.spoken && quiz.grade.given ? `<p class="muted" lang="ko">Heard: ${esc(quiz.grade.given)}</p>` : ""}<p class="actions">${hear(q.word.korean, false)} <span lang="ko">${esc(q.word.korean)}</span> <span class="muted">— ${esc(q.word.english)}</span></p>${q.word.notes ? `<p class="notes muted">${esc(q.word.notes)}</p>` : ""}<p class="notes muted">${esc(quotaText(q.word))}</p><button class="solid" id="next" type="button" style="margin-top:0.6rem">${quiz.index + 1 >= quiz.questions.length ? "See score" : "Next"}</button></div>` : ""}
+      ${quiz.grade ? `<div class="feedback"><p class="${quiz.grade.correct ? "good-text" : "bad-text"}">${quiz.grade.correct ? "Correct" : "Not quite"}</p>${q.spoken && quiz.grade.given ? `<p class="muted" lang="ko">Heard: ${esc(quiz.grade.given)}</p>` : ""}<p class="actions">${hear(q.word.korean, false)} <span lang="ko">${esc(q.word.korean)}</span> <span class="muted">— ${esc(q.word.english)}</span></p>${q.word.notes ? `<p class="notes muted">${esc(q.word.notes)}</p>` : ""}<button class="solid" id="next" type="button" style="margin-top:0.6rem">${quiz.index + 1 >= quiz.questions.length ? "See score" : "Next"}</button></div>` : ""}
     </div>
   </section>`;
   main.querySelectorAll("[data-i]").forEach((button) => {
@@ -770,7 +765,7 @@ function renderProgress() {
   </div>
   <div class="card-top" style="margin-top:1.2rem"><h2>Due for review</h2><button class="solid" id="quizDue" type="button" ${due.length ? "" : "disabled"}>Quiz due</button></div>
   ${due.length ? `<ul class="list" style="margin-top:0.6rem">${due.slice(0, 12).map((item) => `<li class="card card-top"><div><p class="ko" lang="ko">${esc(item.korean)}</p><p class="muted">${esc(item.english)}</p></div><span class="pill ${item.status}">${item.status}</span></li>`).join("")}</ul>` : `<p class="muted">Nothing is due. New words show up here until you review them.</p>`}
-  <p class="muted">A word is mastered only after 3 correct answers each in pronunciation, typing, and understanding. A miss on one skill drops that count by one.</p>`;
+  <p class="muted">A word is mastered only after 5 correct answers each in pronunciation, typing, and understanding. A miss on one skill drops that count by one.</p>`;
   $("#quizDue").onclick = () => {
     preset = { name: "Due review", wordIds: due.map((item) => item.id) };
     quiz = null;
