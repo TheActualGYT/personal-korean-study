@@ -3,6 +3,7 @@ const MOON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="
 const PENCIL = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const TRASH = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const PLUS = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const SPEAKER = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10H4zM16 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const KEY = "gyeol-korean-study-v1";
 const THEME_KEY = "gyeol-theme";
 const DAY = 86400000;
@@ -15,6 +16,26 @@ let preset = null;
 let quiz = null;
 let cards = null;
 
+function speakKorean(text) {
+  const synth = window.speechSynthesis;
+  const line = String(text || "").trim();
+  if (!synth || !line) return;
+  synth.cancel();
+  const utter = new SpeechSynthesisUtterance(line);
+  utter.lang = "ko-KR";
+  utter.rate = 0.9;
+  const voice = synth.getVoices().find((item) => item.lang.toLowerCase().replace("_", "-").startsWith("ko"));
+  if (voice) utter.voice = voice;
+  synth.speak(utter);
+}
+function forvoUrl(korean) {
+  return "https://forvo.com/search/" + encodeURIComponent(String(korean).trim()) + "/ko/";
+}
+function hear(korean, native) {
+  const safe = esc(korean);
+  const link = native ? `<a class="quiet forvo" href="${forvoUrl(korean)}" target="_blank" rel="noreferrer">Forvo</a>` : "";
+  return `<button class="quiet" type="button" data-speak="${safe}" aria-label="Play pronunciation">${SPEAKER}</button>${link}`;
+}
 function today() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -245,6 +266,7 @@ function card(item) {
       ${item.tags.map((tag) => `<button class="chip" type="button" data-tag="${esc(tag)}">${esc(tag)}</button>`).join("")}
     </div></div>
     <div class="actions">
+      ${hear(item.korean, true)}
       <button class="quiet" type="button" data-edit="${item.id}" aria-label="Edit word">${PENCIL}</button>
       <button class="quiet" type="button" data-del="${item.id}" aria-label="Delete word">${TRASH}</button>
     </div></div></li>`;
@@ -322,13 +344,14 @@ function renderQuiz() {
     <div class="panel" style="margin-top:0.8rem">
       <p class="muted">${quiz.dir === "ko-en" ? "What does this mean?" : "How do you say this?"}</p>
       <p class="prompt" lang="${quiz.dir === "ko-en" ? "ko" : "en"}">${esc(q.prompt)}</p>
+      ${quiz.dir === "ko-en" ? hear(q.prompt, false) : ""}
       ${quiz.mode === "mc" ? `<div class="options">${q.options.map((option, i) => {
         let cls = "option";
         if (quiz.grade && option === q.answer) cls += " good";
         else if (quiz.grade && quiz.grade.given === option && !quiz.grade.correct) cls += " bad";
         return `<button class="${cls}" type="button" data-i="${i}" ${quiz.grade ? "disabled" : ""} lang="${quiz.dir === "en-ko" ? "ko" : "en"}">${esc(option)}</button>`;
       }).join("")}</div>` : `<form id="typeForm" class="searchbar" style="margin-top:1rem"><input class="control" id="typed" lang="${quiz.dir === "en-ko" ? "ko" : "en"}" placeholder="${quiz.dir === "en-ko" ? "한국어" : "English"}" ${quiz.grade ? "disabled" : ""}><button class="solid" ${quiz.grade ? "disabled" : ""}>Check</button></form>`}
-      ${quiz.grade ? `<div class="feedback"><p class="${quiz.grade.correct ? "good-text" : "bad-text"}">${quiz.grade.correct ? "Correct" : "Not quite"}</p><p><span lang="ko">${esc(q.word.korean)}</span> <span class="muted">— ${esc(q.word.english)}</span></p>${q.word.notes ? `<p class="notes muted">${esc(q.word.notes)}</p>` : ""}<button class="solid" id="next" type="button" style="margin-top:0.6rem">${quiz.index + 1 >= quiz.questions.length ? "See score" : "Next"}</button></div>` : ""}
+      ${quiz.grade ? `<div class="feedback"><p class="${quiz.grade.correct ? "good-text" : "bad-text"}">${quiz.grade.correct ? "Correct" : "Not quite"}</p><p class="actions">${hear(q.word.korean, false)} <span lang="ko">${esc(q.word.korean)}</span> <span class="muted">— ${esc(q.word.english)}</span></p>${q.word.notes ? `<p class="notes muted">${esc(q.word.notes)}</p>` : ""}<button class="solid" id="next" type="button" style="margin-top:0.6rem">${quiz.index + 1 >= quiz.questions.length ? "See score" : "Next"}</button></div>` : ""}
     </div>
   </section>`;
   main.querySelectorAll("[data-i]").forEach((button) => {
@@ -389,7 +412,7 @@ function renderSets() {
   if (cards) {
     const cardItem = cards.list[cards.index];
     main.innerHTML = `<section>
-      <div class="card-top"><span class="muted">${cards.index + 1} / ${cards.list.length}</span><button class="quiet" id="exitCards" type="button">Exit</button></div>
+      <div class="card-top"><span class="muted">${cards.index + 1} / ${cards.list.length}</span><span class="actions">${hear(cardItem.korean, false)}<button class="quiet" id="exitCards" type="button">Exit</button></span></div>
       <button class="flip" id="flip" type="button">
         <p class="prompt" lang="ko">${esc(cardItem.korean)}</p>
         ${cards.flipped ? `<p>${esc(cardItem.english)}</p>${cardItem.notes ? `<p class="notes muted">${esc(cardItem.notes)}</p>` : ""}` : `<p class="muted">Tap to reveal</p>`}
@@ -524,6 +547,12 @@ function stat(label, value) {
 
 document.querySelectorAll(".tab").forEach((button) => {
   button.onclick = () => setTab(button.dataset.tab);
+});
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-speak]");
+  if (!button) return;
+  event.preventDefault();
+  speakKorean(button.dataset.speak);
 });
 $("#themeBtn").onclick = () => {
   state.theme = state.theme === "dark" ? "light" : "dark";
