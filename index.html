@@ -19,9 +19,15 @@
         <p class="lede">Your words, from Duolingo or anywhere else. Saved in this browser.</p>
       </div>
       <div class="row">
-        <button id="themeBtn" class="quiet" type="button" aria-label="Switch theme">Light</button>
-        <button id="exportBtn" class="ghost" type="button">Export</button>
-        <button id="importBtn" class="ghost" type="button">Import</button>
+        <button id="themeBtn" class="quiet" type="button" aria-label="Switch to light"></button>
+        <button id="exportBtn" class="ghost" type="button">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Export
+        </button>
+        <button id="importBtn" class="ghost" type="button">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4-4 4M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Import
+        </button>
         <input id="importFile" type="file" accept="application/json,.json" hidden>
       </div>
     </header>

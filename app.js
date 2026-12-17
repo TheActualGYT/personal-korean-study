@@ -1,3 +1,8 @@
+const SUN = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const MOON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+const PENCIL = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TRASH = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const PLUS = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const KEY = "gyeol-korean-study-v1";
 const THEME_KEY = "gyeol-theme";
 const DAY = 86400000;
@@ -78,7 +83,10 @@ function save() {
   localStorage.setItem(KEY, JSON.stringify(state));
   localStorage.setItem(THEME_KEY, state.theme);
   document.documentElement.classList.toggle("light", state.theme === "light");
-  $("#themeBtn").textContent = state.theme === "dark" ? "Light" : "Dark";
+  const themeBtn = $("#themeBtn");
+  const dark = state.theme !== "light";
+  themeBtn.innerHTML = dark ? SUN : MOON;
+  themeBtn.setAttribute("aria-label", dark ? "Switch to light" : "Switch to dark");
 }
 function esc(value) {
   const amp = String.fromCharCode(38);
@@ -193,7 +201,7 @@ function renderWords() {
           <option value="">All statuses</option>
           ${["learning", "reviewing", "mastered"].map((entry) => `<option value="${entry}" ${entry === status ? "selected" : ""}>${entry[0].toUpperCase()}${entry.slice(1)}</option>`).join("")}
         </select>
-        <button class="solid" id="add" type="button">Add word</button>
+        <button class="solid" id="add" type="button">${PLUS} Add word</button>
       </div>
       <div id="wordList">${listHtml}</div>`;
     $("#q").addEventListener("input", renderWords);
@@ -237,8 +245,8 @@ function card(item) {
       ${item.tags.map((tag) => `<button class="chip" type="button" data-tag="${esc(tag)}">${esc(tag)}</button>`).join("")}
     </div></div>
     <div class="actions">
-      <button class="quiet" type="button" data-edit="${item.id}">Edit</button>
-      <button class="quiet" type="button" data-del="${item.id}">Remove</button>
+      <button class="quiet" type="button" data-edit="${item.id}" aria-label="Edit word">${PENCIL}</button>
+      <button class="quiet" type="button" data-del="${item.id}" aria-label="Delete word">${TRASH}</button>
     </div></div></li>`;
 }
 function openWord(existing) {
