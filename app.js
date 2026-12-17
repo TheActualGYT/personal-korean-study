@@ -6,8 +6,11 @@ const PLUS = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="
 const SPEAKER = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10H4zM16 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const MIC = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" style="width:1.6rem;height:1.6rem"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const KEY = "gyeol-korean-study-v2";
+const OLD_KEY = "gyeol-korean-study-v1";
 const THEME_KEY = "gyeol-theme";
 const DAY = 86400000;
+const QUOTA = 5;
+const SEED_WORDS = new Set(["안녕하세요", "안녕", "감사합니다", "고마워", "네", "아니요", "물", "커피", "밥", "맛있어요", "얼마예요?", "어디예요?", "이거 뭐예요?", "좋아요", "주세요", "배고파", "뭐 해?", "괜찮아", "잠깐만", "진짜?", "대박", "헐"]);
 
 const $ = (sel) => document.querySelector(sel);
 const main = $("#main");
@@ -62,20 +65,38 @@ function starter() {
     totalReviews: 0,
   };
 }
-function load() {
+function readBox(key) {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || "null");
-    const data = raw && Array.isArray(raw.words) ? raw : starter();
-    if (data.studiedDate !== today()) {
-      data.studiedDate = today();
-      data.studiedToday = 0;
-    }
-    data.sets = data.sets || [];
-    (data.words || []).forEach(ensureSkills);
-    return data;
+    const raw = JSON.parse(localStorage.getItem(key) || "null");
+    if (!raw || !Array.isArray(raw.words)) return null;
+    return raw;
   } catch {
-    return starter();
+    return null;
   }
+}
+function load() {
+  const current = readBox(KEY);
+  const older = readBox(OLD_KEY);
+  const data = current || starter();
+  data.words = Array.isArray(data.words) ? data.words.filter(Boolean) : [];
+  data.sets = Array.isArray(data.sets) ? data.sets : [];
+  if (older) {
+    const seen = new Set(data.words.map((item) => String(item.korean || "").trim()));
+    older.words.forEach((item) => {
+      const korean = String(item && item.korean || "").trim();
+      if (!item || !korean || seen.has(korean) || SEED_WORDS.has(korean)) return;
+      data.words.push(item);
+      seen.add(korean);
+    });
+  }
+  if (data.studiedDate !== today()) {
+    data.studiedDate = today();
+    data.studiedToday = 0;
+  }
+  data.words.forEach((item) => {
+    try { ensureSkills(item); } catch { /* keep the word */ }
+  });
+  return data;
 }
 function save() {
   localStorage.setItem(KEY, JSON.stringify(state));
@@ -223,7 +244,6 @@ function stopMic() {
   }
   if (quiz) quiz.listening = false;
 }
-const QUOTA = 5;
 function ensureSkills(item) {
   const skills = item.skills || {};
   const count = (value) => Math.max(0, Math.min(QUOTA, value | 0));
@@ -819,5 +839,5 @@ $("#importFile").onchange = async (event) => {
 try {
   if (localStorage.getItem(THEME_KEY) === "light") state.theme = "light";
 } catch { /* ignore */ }
-save();
+document.documentElement.classList.toggle("light", state.theme === "light");
 render();
