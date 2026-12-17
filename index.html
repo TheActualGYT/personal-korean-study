@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>결 Notes</title>
+  <meta name="description" content="A personal Korean notebook for words, sets, quizzes, and review.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <p class="kicker">Personal notebook</p>
+        <h1><span lang="ko">결</span> Notes</h1>
+        <p class="lede">Your words, from Duolingo or anywhere else. Saved in this browser.</p>
+      </div>
+      <div class="row">
+        <button id="themeBtn" class="quiet" type="button" aria-label="Switch theme">Light</button>
+        <button id="exportBtn" class="ghost" type="button">Export</button>
+        <button id="importBtn" class="ghost" type="button">Import</button>
+        <input id="importFile" type="file" accept="application/json,.json" hidden>
+      </div>
+    </header>
+    <p id="notice" class="notice hidden"></p>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="words" type="button">Words</button>
+      <button class="tab" data-tab="quiz" type="button">Quiz</button>
+      <button class="tab" data-tab="sets" type="button">Sets</button>
+      <button class="tab" data-tab="progress" type="button">Progress</button>
+    </nav>
+    <main id="main"></main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
