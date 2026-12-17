@@ -125,7 +125,19 @@ textarea.control { min-height: 5.5rem; resize: vertical; }
 .feedback { margin-top: 0.9rem; background: var(--raised); border-radius: 0.75rem; padding: 0.8rem; }
 .good-text { color: var(--good); }
 .bad-text { color: var(--bad); }
-.bar { height: 6px; background: var(--raised); border-radius: 99px; overflow: hidden; margin-top: 0.35rem; }
+.mic {
+  width: 5rem;
+  height: 5rem;
+  border-radius: 999px;
+  border: 0;
+  background: var(--raised);
+  display: grid;
+  place-items: center;
+  margin: 1.2rem auto 0.4rem;
+}
+.mic.live { background: var(--accent); color: var(--ink); }
+.mic-wrap { text-align: center; }
+.linkish { background: none; border: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; padding: 0.4rem; }
 .bar > span { display: block; height: 100%; background: var(--accent); }
 .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
 .stat strong { display: block; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
