@@ -35,19 +35,13 @@ body {
   margin: 0;
   background-color: var(--bg);
   background-image:
-    radial-gradient(80% 28rem at 50% -14rem, color-mix(in oklab, var(--accent) 9%, transparent), transparent 72%),
-    url("grain.png");
-  background-repeat: no-repeat, repeat;
-  background-size: auto, 256px 256px;
+    linear-gradient(to right, color-mix(in oklab, var(--accent) 18%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--accent) 18%, transparent) 1px, transparent 1px);
+  background-size: 56px 56px;
   background-attachment: fixed;
   color: var(--fg);
   font-family: Outfit, ui-sans-serif, system-ui, sans-serif;
   line-height: 1.5;
-}
-html.light body {
-  background-image:
-    radial-gradient(80% 28rem at 50% -14rem, color-mix(in oklab, var(--accent) 8%, transparent), transparent 72%),
-    url("grain-light.png");
 }
 :lang(ko) {
   font-family: "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
@@ -106,7 +100,29 @@ textarea.control { min-height: 5.5rem; resize: vertical; }
   padding: 0.9rem 1rem;
 }
 .list { display: flex; flex-direction: column; gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
-.card-top { display: flex; justify-content: space-between; gap: 0.75rem; }
+.card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
+.tools {
+  display: grid;
+  grid-template-columns: 2.25rem 2.25rem;
+  gap: 0.35rem;
+  flex: none;
+}
+.tools .quiet,
+.tools a.forvo {
+  width: 2.25rem;
+  height: 2.25rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0.6rem;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--muted);
+}
+.tools .quiet:hover,
+.tools a.forvo:hover {
+  color: var(--fg);
+  border-color: var(--accent);
+}
 .ko { font-size: 1.45rem; margin: 0; }
 .en, .muted { color: var(--muted); }
 .notes { margin: 0.45rem 0 0; font-size: 0.92rem; }

@@ -4,6 +4,7 @@ const PENCIL = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d
 const TRASH = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const PLUS = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const SPEAKER = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10H4zM16 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const FORVO = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-7 7M11 5H6v13h13v-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const MIC = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" style="width:1.6rem;height:1.6rem"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const KEY = "gyeol-korean-study-v2";
 const OLD_KEY = "gyeol-korean-study-v1";
@@ -37,7 +38,7 @@ function forvoUrl(korean) {
 }
 function hear(korean, native) {
   const safe = esc(korean);
-  const link = native ? `<a class="quiet forvo" href="${forvoUrl(korean)}" target="_blank" rel="noreferrer">Forvo</a>` : "";
+  const link = native ? `<a class="quiet forvo" href="${forvoUrl(korean)}" target="_blank" rel="noreferrer" aria-label="Open on Forvo">${FORVO}</a>` : "";
   return `<button class="quiet" type="button" data-speak="${safe}" aria-label="Play pronunciation">${SPEAKER}</button>${link}`;
 }
 function today() {
@@ -357,7 +358,7 @@ function card(item) {
     <div class="chips"><span class="pill ${item.status}">${item.status}</span>
       ${item.tags.map((tag) => `<button class="chip" type="button" data-tag="${esc(tag)}">${esc(tag)}</button>`).join("")}
     </div></div>
-    <div class="actions">
+    <div class="tools">
       ${hear(item.korean, true)}
       <button class="quiet" type="button" data-edit="${item.id}" aria-label="Edit word">${PENCIL}</button>
       <button class="quiet" type="button" data-del="${item.id}" aria-label="Delete word">${TRASH}</button>
