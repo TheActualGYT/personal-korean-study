@@ -4,7 +4,7 @@ const PENCIL = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d
 const TRASH = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M8 7l1 13h6l1-13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const PLUS = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const SPEAKER = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h3l5 4V6L7 10H4zM16 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const KEY = "gyeol-korean-study-v1";
+const KEY = "gyeol-korean-study-v2";
 const THEME_KEY = "gyeol-theme";
 const DAY = 86400000;
 
@@ -51,35 +51,9 @@ function word(korean, english, notes, tags) {
   };
 }
 function starter() {
-  const rows = [
-    ["안녕하세요", "hello", "Polite. Use with strangers, staff, and anyone older.", ["Duolingo", "Polite"]],
-    ["안녕", "hi", "Casual hello or bye between friends.", ["Casual"]],
-    ["감사합니다", "thank you", "Formal thanks. 고마워 is the casual version.", ["Duolingo", "Polite"]],
-    ["고마워", "thanks", "Casual thanks. Add 요 to soften it: 고마워요.", ["Casual"]],
-    ["네", "yes", "Also a polite listening sound, like mm-hmm.", ["Duolingo", "Polite"]],
-    ["아니요", "no", "Polite no. Casual is 아니.", ["Duolingo", "Polite"]],
-    ["물", "water", "물 주세요 = water, please.", ["Duolingo", "Food"]],
-    ["커피", "coffee", "아이스 커피 is iced coffee.", ["Duolingo", "Food", "Unit 6"]],
-    ["밥", "rice / a meal", "밥 먹었어? is a casual have-you-eaten.", ["Food", "Unit 6"]],
-    ["맛있어요", "it's delicious", "Polite. Casual: 맛있어.", ["Food", "Polite", "Unit 6"]],
-    ["얼마예요?", "how much is it?", "Shop question. Answers often end in 원.", ["Duolingo", "Polite"]],
-    ["어디예요?", "where is it?", "Polite. Casual: 어디야?", ["Duolingo", "Polite"]],
-    ["이거 뭐예요?", "what is this?", "이거 = this thing. 저거 is that thing over there.", ["Duolingo", "Polite"]],
-    ["좋아요", "I like it / it's good", "Polite. Casual: 좋아.", ["Duolingo", "Polite"]],
-    ["주세요", "please give me", "Attach after the thing: 커피 주세요.", ["Duolingo", "Polite", "Food"]],
-    ["배고파", "I'm hungry", "Casual. Polite: 배고파요.", ["Casual", "Food"]],
-    ["뭐 해?", "what are you doing?", "Casual texting staple. Polite: 뭐 해요?", ["Casual"]],
-    ["괜찮아", "it's okay", "Casual. Can mean I'm fine or no worries.", ["Casual"]],
-    ["잠깐만", "wait a second", "Casual. 잠깐만요 is more polite.", ["Casual"]],
-    ["진짜?", "really?", "Casual reaction. Stretch it: 진~짜?", ["Slang", "Casual"]],
-    ["대박", "awesome / no way", "Reaction to good news or something impressive.", ["Slang"]],
-    ["헐", "whoa / oh my god", "Shock or disbelief. Very casual.", ["Slang"]],
-  ];
-  const words = rows.map((row) => word(row[0], row[1], row[2], row[3]));
-  const casual = words.filter((item) => item.tags.includes("Slang") || item.tags.includes("Casual")).slice(0, 8);
   return {
-    words,
-    sets: [{ id: uid(), name: "Casual reactions", wordIds: casual.map((item) => item.id), createdAt: Date.now() }],
+    words: [],
+    sets: [],
     theme: "dark",
     studiedDate: today(),
     studiedToday: 0,
