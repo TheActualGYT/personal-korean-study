@@ -167,8 +167,10 @@ async function lookupKorean(raw) {
         if (/\bslang\b/.test(text)) tags.push("Slang");
         if (/\b(informal|casual|colloquial)\b/.test(text)) tags.push("Casual");
         if (/\b(formal|polite|honorific)\b/.test(text)) tags.push("Polite");
-        const notes = [senses[0].partOfSpeech, example ? example + (translation ? " — " + translation : "") : ""].filter(Boolean).join(". ");
-        return { english: glosses.join("; "), notes, tags };
+        const english = glosses[0].split(/[;,(]/)[0].trim().split(/\s+/).slice(0, 6).join(" ");
+        const sample = example ? (translation || example) : "";
+        const notes = sample ? sample.slice(0, 80) : "";
+        return { english, notes, tags: tags.slice(0, 2) };
       }
     }
   } catch { /* try translator */ }
