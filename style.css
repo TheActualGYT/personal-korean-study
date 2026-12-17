@@ -85,7 +85,8 @@ h1 { margin: 0.2rem 0 0; font-size: 1.9rem; font-weight: 600; }
 .ghost { border: 1px solid var(--line); background: var(--surface); }
 a.quiet, a.forvo { color: var(--muted); text-decoration: none; font-size: 0.75rem; }
 .solid:disabled, .ghost:disabled { opacity: 0.4; }
-.field { display: block; font-size: 0.92rem; font-weight: 600; margin-bottom: 0.75rem; }
+.field .actions { width: 100%; align-items: stretch; }
+.field .actions .control { flex: 1; min-width: 0; width: auto; }
 .control, .searchbar input, .searchbar select {
   width: 100%;
   margin-top: 0.35rem;

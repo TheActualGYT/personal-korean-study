@@ -124,6 +124,64 @@ function shuffle(list) {
 function norm(value) {
   return value.trim().toLowerCase().replace(/[?.!,~']/g, "").replace(/\s+/g, " ");
 }
+function stripHtml(html) {
+  const amp = String.fromCharCode(38);
+  return String(html || "")
+    .replace(/<[^>]+>/g, "")
+    .replaceAll(amp + "nbsp;", " ")
+    .replaceAll(amp + "amp;", amp)
+    .replaceAll(amp + "quot;", '"')
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+async function lookupKorean(raw) {
+  const korean = String(raw || "").trim();
+  if (!korean) throw new Error("Type a Korean word first.");
+  try {
+    const response = await fetch("https://en.wiktionary.org/api/rest_v1/page/definition/" + encodeURIComponent(korean));
+    if (response.ok) {
+      const data = await response.json();
+      const senses = data.ko || Object.values(data)[0] || [];
+      const rank = ["Interjection", "Phrase", "Particle", "Verb", "Adjective", "Adverb", "Determiner", "Noun"];
+      senses.sort((a, b) => ((rank.indexOf(a.partOfSpeech) + 1) || 99) - ((rank.indexOf(b.partOfSpeech) + 1) || 99));
+      const glosses = [];
+      let example = "";
+      let translation = "";
+      const blob = [];
+      senses.forEach((sense) => {
+        (sense.definitions || []).forEach((item) => {
+          const gloss = stripHtml(item.definition);
+          if (gloss && !glosses.includes(gloss) && glosses.length < 2) glosses.push(gloss);
+          blob.push(gloss, sense.partOfSpeech || "");
+          const sample = item.parsedExamples && item.parsedExamples[0];
+          if (!example && sample && sample.example) {
+            example = stripHtml(sample.example);
+            translation = stripHtml(sample.translation || "");
+          }
+        });
+      });
+      if (glosses.length) {
+        const text = blob.join(" ").toLowerCase();
+        const tags = [];
+        if (/\bslang\b/.test(text)) tags.push("Slang");
+        if (/\b(informal|casual|colloquial)\b/.test(text)) tags.push("Casual");
+        if (/\b(formal|polite|honorific)\b/.test(text)) tags.push("Polite");
+        const notes = [senses[0].partOfSpeech, example ? example + (translation ? " — " + translation : "") : ""].filter(Boolean).join(". ");
+        return { english: glosses.join("; "), notes, tags };
+      }
+    }
+  } catch { /* try translator */ }
+  const translated = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t&q=" + encodeURIComponent(korean));
+  if (translated.ok) {
+    const data = await translated.json();
+    const english = data?.[0]?.[0]?.[0]?.trim();
+    if (english) {
+      return { english, notes: "Automatic translation. Add whether this is casual or polite, and an example sentence.", tags: [] };
+    }
+  }
+  throw new Error("No definition found. Type the English yourself.");
+}
 function matches(expected, given, korean) {
   const g = norm(given);
   if (!g) return false;
@@ -282,8 +340,9 @@ function openWord(existing) {
   overlay.className = "modal";
   overlay.innerHTML = `<form class="sheet" id="wordForm">
     <div class="card-top"><h2>${existing ? "Edit word" : "Add word"}</h2><button class="quiet" type="button" id="closeWord">Close</button></div>
-    <label class="field">Korean<input class="control" name="korean" lang="ko" required value="${esc(existing?.korean || "")}"></label>
-    <label class="field">English<input class="control" name="english" required value="${esc(existing?.english || "")}"></label>
+    <label class="field">Korean<div class="actions"><input class="control" name="korean" lang="ko" required value="${esc(existing?.korean || "")}" placeholder="단어"><button class="ghost" type="button" id="fillWord">Fill in</button></div></label>
+    <p id="lookupErr" class="bad-text hidden"></p>
+    <label class="field">English<input class="control" name="english" value="${esc(existing?.english || "")}" placeholder="Filled in when you submit"></label>
     <label class="field">Notes<textarea class="control" name="notes" placeholder="Casual vs polite, example sentence…">${esc(existing?.notes || "")}</textarea></label>
     <label class="field">Tags<input class="control" name="tags" placeholder="Duolingo, Slang, Unit 6" value="${esc(existing?.tags.join(", ") || "")}"></label>
     <label class="field">Status<select class="control" name="status">
@@ -295,22 +354,62 @@ function openWord(existing) {
   const close = () => overlay.remove();
   overlay.querySelector("#closeWord").onclick = close;
   overlay.querySelector("#cancelWord").onclick = close;
-  overlay.querySelector("#wordForm").onsubmit = (event) => {
+  overlay.querySelector("#wordForm").onsubmit = async (event) => {
     event.preventDefault();
-    const data = new FormData(event.target);
-    const payload = {
-      korean: String(data.get("korean")).trim(),
-      english: String(data.get("english")).trim(),
-      notes: String(data.get("notes")).trim(),
-      tags: tagsOf(String(data.get("tags"))),
-      status: String(data.get("status")),
-    };
+    const form = event.target;
+    const data = new FormData(form);
+    let english = String(data.get("english")).trim();
+    let notes = String(data.get("notes")).trim();
+    let tags = tagsOf(String(data.get("tags")));
+    const korean = String(data.get("korean")).trim();
+    const err = overlay.querySelector("#lookupErr");
+    const submit = form.querySelector("[type=submit]");
+    if (!english) {
+      submit.disabled = true;
+      submit.textContent = "Looking…";
+      try {
+        const found = await lookupKorean(korean);
+        english = found.english;
+        if (!notes) notes = found.notes;
+        if (!tags.length) tags = found.tags;
+        form.english.value = english;
+        if (!form.notes.value) form.notes.value = notes;
+        if (!form.tags.value) form.tags.value = tags.join(", ");
+      } catch (error) {
+        err.textContent = error.message || "Couldn't look that up.";
+        err.classList.remove("hidden");
+        submit.disabled = false;
+        submit.textContent = "Save";
+        return;
+      }
+    }
+    const payload = { korean, english, notes, tags, status: String(data.get("status")) };
     if (existing) Object.assign(existing, payload);
     else state.words.unshift(word(payload.korean, payload.english, payload.notes, payload.tags));
     if (!existing) state.words[0].status = payload.status;
     save();
     close();
     renderWords();
+  };
+  overlay.querySelector("#fillWord").onclick = async () => {
+    const form = overlay.querySelector("#wordForm");
+    const err = overlay.querySelector("#lookupErr");
+    const button = overlay.querySelector("#fillWord");
+    button.disabled = true;
+    button.textContent = "Looking…";
+    err.classList.add("hidden");
+    try {
+      const found = await lookupKorean(form.korean.value);
+      form.english.value = found.english;
+      form.notes.value = found.notes;
+      if (!form.tags.value) form.tags.value = found.tags.join(", ");
+    } catch (error) {
+      err.textContent = error.message || "Couldn't look that up.";
+      err.classList.remove("hidden");
+    } finally {
+      button.disabled = false;
+      button.textContent = "Fill in";
+    }
   };
 }
 
