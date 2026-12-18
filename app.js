@@ -53,7 +53,7 @@ function word(korean, english, notes, tags) {
   const now = Date.now();
   return {
     id: uid(), korean, english, notes, tags, status: "learning",
-    skills: { speaking: 0, writing: 0, meaning: 0 },
+    skills: { speaking: 0, writing: 0, meaning: 0, sentence: 0 },
     createdAt: now, lastStudiedAt: null, nextReviewAt: now, intervalDays: 0, reps: 0,
   };
 }
@@ -248,6 +248,12 @@ function editDistance(a, b) {
   }
   return rows[a.length][b.length];
 }
+function phraseMatch(korean, given) {
+  const target = hangulKey(korean);
+  const said = hangulKey(given);
+  if (!target || !said || !said.includes(target)) return false;
+  return said.length > target.length;
+}
 function spokenMatch(expected, heard) {
   const target = hangulKey(expected);
   const said = hangulKey(heard);
@@ -260,6 +266,7 @@ function spokenMatch(expected, heard) {
 const MIC_PREF = "gyeol-mic-device";
 let micLabel = "";
 let micCapture = null;
+let micRec = null;
 let transcriberPromise = null;
 function releaseMic() {
   const cap = micCapture;
@@ -272,6 +279,10 @@ function releaseMic() {
   try { cap.ctx.close(); } catch { /* already stopped */ }
 }
 function stopMic() {
+  if (micRec) {
+    try { micRec.onend = null; micRec.abort(); } catch { /* already stopped */ }
+    micRec = null;
+  }
   releaseMic();
 }
 function concatFloat(chunks) {
@@ -343,19 +354,32 @@ async function listMics(selected) {
     ? devices.map((item, index) => `<option value="${esc(item.deviceId)}" ${item.deviceId === current ? "selected" : ""}>${esc(item.label || `Microphone ${index + 1}`)}</option>`).join("")
     : `<option value="">Default microphone</option>`;
 }
+function coreDone(skills) {
+  return skills.speaking >= QUOTA && skills.writing >= QUOTA && skills.meaning >= QUOTA;
+}
+function coreReady(item) {
+  ensureSkills(item);
+  return coreDone(item.skills);
+}
 function ensureSkills(item) {
   const skills = item.skills || {};
   const count = (value) => Math.max(0, Math.min(QUOTA, value | 0));
-  item.skills = { speaking: count(skills.speaking), writing: count(skills.writing), meaning: count(skills.meaning) };
-  const total = item.skills.speaking + item.skills.writing + item.skills.meaning;
+  item.skills = {
+    speaking: count(skills.speaking),
+    writing: count(skills.writing),
+    meaning: count(skills.meaning),
+    sentence: count(skills.sentence),
+  };
+  const total = item.skills.speaking + item.skills.writing + item.skills.meaning + item.skills.sentence;
   item.reps = total;
-  item.status = item.skills.speaking >= QUOTA && item.skills.writing >= QUOTA && item.skills.meaning >= QUOTA
+  item.status = coreDone(item.skills) && item.skills.sentence >= QUOTA
     ? "mastered"
     : total > 0 ? "reviewing" : "learning";
 }
 function practiceSkill(skill) {
   if (skill === "speaking") return "speaking";
   if (skill === "writing") return "writing";
+  if (skill === "sentence") return "sentence";
   return "meaning";
 }
 function applyAnswer(item, correct, skill) {
@@ -548,7 +572,7 @@ function openWord(existing) {
   };
 }
 
-const SKILL_LABEL = { meaning: "Meaning", writing: "Writing", listening: "Listening", speaking: "Speaking" };
+const SKILL_LABEL = { meaning: "Meaning", writing: "Writing", listening: "Listening", speaking: "Speaking", sentence: "Phrase" };
 function choiceList(answer, field, item, pool) {
   const unique = [];
   shuffle(pool.filter((other) => other.id !== item.id && other[field] !== answer).map((other) => other[field])).forEach((value) => {
@@ -575,6 +599,7 @@ function skillQuestion(item, skill, pool) {
   if (skill === "writing") return { word: item, skill, prompt: item.english, answer: item.korean, options: [], promptLang: "en", answerKorean: true, spoken: false, listenOnly: false };
   if (skill === "listening") return { word: item, skill, prompt: "", answer: item.english, options: choiceList(item.english, "english", item, pool), promptLang: "ko", answerKorean: false, spoken: false, listenOnly: true };
   if (skill === "speaking") return { word: item, skill, prompt: item.korean, answer: item.korean, options: [], promptLang: "ko", answerKorean: true, spoken: true, listenOnly: false };
+  if (skill === "sentence") return { word: item, skill, prompt: item.korean, answer: item.korean, options: [], promptLang: "ko", answerKorean: true, spoken: false, listenOnly: false };
   return { word: item, skill: "meaning", prompt: item.korean, answer: item.english, options: choiceList(item.english, "english", item, pool), promptLang: "ko", answerKorean: false, spoken: false, listenOnly: false };
 }
 function renderQuiz() {
@@ -586,6 +611,7 @@ function renderQuiz() {
       <p class="muted">${preset ? `${pool.length} words in this set.` : "Mix meaning, writing, listening, and speaking."}</p>
       <label class="field">Mode<select class="control" id="mode">
         <option value="all">All-around</option>
+        <option value="phrase">Phrase</option>
         <option value="speak">Pronunciation</option>
         <option value="mc">Multiple choice</option>
         <option value="type">Typing</option>
@@ -598,7 +624,7 @@ function renderQuiz() {
       <div class="actions"><button class="solid" id="start" type="button">Start</button>${preset ? `<button class="ghost" id="clearPreset" type="button">Clear set</button>` : ""}</div>
     </section>`;
     const syncMode = () => {
-      const mixed = $("#mode").value === "all" || $("#mode").value === "speak";
+      const mixed = $("#mode").value === "all" || $("#mode").value === "speak" || $("#mode").value === "phrase";
       $("#dirField").classList.toggle("hidden", mixed);
       $("#micNote").classList.toggle("hidden", !mixed);
     };
@@ -623,7 +649,7 @@ function renderQuiz() {
   }
   const q = quiz.questions[quiz.index];
   const width = ((quiz.index + (quiz.grade ? 1 : 0)) / quiz.questions.length) * 100;
-  const line = q.listenOnly ? "What did you hear?" : q.spoken ? "Say this out loud" : q.skill === "writing" ? "How do you write this?" : q.promptLang === "ko" ? "What does this mean?" : "How do you say this?";
+  const line = q.skill === "sentence" ? "Answer with a Korean phrase or sentence" : q.listenOnly ? "What did you hear?" : q.spoken ? "Say this out loud" : q.skill === "writing" ? "How do you write this?" : q.promptLang === "ko" ? "What does this mean?" : "How do you say this?";
   const showChoices = q.options.length > 0 && !q.spoken;
   const showType = (!q.spoken && !q.options.length) || (q.spoken && quiz.typeInstead);
   const showMic = q.spoken && !quiz.typeInstead;
@@ -633,14 +659,14 @@ function renderQuiz() {
     <div class="panel" style="margin-top:0.8rem">
       <p class="muted">${line}</p>
       ${q.listenOnly ? `<div class="actions" style="margin-top:0.8rem"><button class="ghost" id="replay" type="button">Play again</button></div>` : `<div class="prompt-row" style="margin-top:0.6rem"><p class="prompt" lang="${q.promptLang}">${esc(q.prompt)}</p>${q.promptLang === "ko" ? hear(q.prompt, false) : ""}</div>`}
-      ${q.spoken ? `<p class="muted">${esc(q.word.english)}</p>` : ""}
+      ${q.spoken || q.skill === "sentence" ? `<p class="muted">${esc(q.word.english)}</p>` : ""}
       ${showChoices ? `<div class="options">${q.options.map((option, i) => {
         let cls = "option";
         if (quiz.grade && option === q.answer) cls += " good";
         else if (quiz.grade && quiz.grade.given === option && !quiz.grade.correct) cls += " bad";
         return `<button class="${cls}" type="button" data-i="${i}" ${quiz.grade ? "disabled" : ""} lang="${q.answerKorean ? "ko" : "en"}">${esc(option)}</button>`;
       }).join("")}</div>` : ""}
-      ${showType ? `<form id="typeForm" class="searchbar" style="margin-top:1rem"><input class="control" id="typed" lang="${q.answerKorean ? "ko" : "en"}" placeholder="${q.answerKorean ? "한국어" : "English"}" ${quiz.grade ? "disabled" : ""}><button class="solid" ${quiz.grade ? "disabled" : ""}>Check</button></form>` : ""}
+      ${showType ? `<form id="typeForm" class="searchbar" style="margin-top:1rem"><input class="control" id="typed" lang="${q.answerKorean ? "ko" : "en"}" placeholder="${q.skill === "sentence" ? "문장으로 답하세요" : q.answerKorean ? "한국어" : "English"}" ${quiz.grade ? "disabled" : ""}><button class="solid" ${quiz.grade ? "disabled" : ""}>Check</button></form>` : ""}
       ${showMic ? `<div class="mic-wrap"><button class="mic${quiz.listening ? " live" : ""}" id="micBtn" type="button" aria-label="${quiz.listening ? "Stop and check" : "Start microphone"}">${MIC}</button><div class="level"><span id="micLevel"></span></div><p class="muted" id="micStatus">${quiz.listening ? "Listening… tap the mic to check" : (micLabel ? `Using ${esc(micLabel)}` : "Uses the microphone chosen at the top.")}</p><p id="heard" lang="ko">${quiz.heard ? `Heard: ${esc(quiz.heard)}` : ""}</p>${quiz.micError ? `<p class="bad-text">${esc(quiz.micError)}</p>` : ""}<button class="linkish" id="typeInstead" type="button">Type it instead</button></div>` : ""}
       ${quiz.grade ? `<div class="feedback"><p class="${quiz.grade.correct ? "good-text" : "bad-text"}">${quiz.grade.correct ? "Correct" : "Not quite"}</p>${q.spoken && quiz.grade.given ? `<p class="muted" lang="ko">Heard: ${esc(quiz.grade.given)}</p>` : ""}<p class="prompt-row"><span class="ko" lang="ko">${esc(q.word.korean)}</span>${hear(q.word.korean, false)}<span class="muted">— ${esc(q.word.english)}</span></p>${q.word.notes ? `<p class="notes muted">${esc(q.word.notes)}</p>` : ""}<button class="solid" id="next" type="button" style="margin-top:0.6rem">${quiz.index + 1 >= quiz.questions.length ? "See score" : "Next"}</button></div>` : ""}
     </div>
@@ -685,14 +711,16 @@ function beginQuiz(pool, keep) {
   }
   const skills = ["meaning", "writing", "listening", "speaking"];
   const picked = shuffle(source).slice(0, Math.min(count, source.length));
-  const questions = mode === "all"
-    ? shuffle(picked.map((item, i) => skillQuestion(item, skills[i % 4], source)))
+  const questions = mode === "phrase"
+    ? picked.map((item) => skillQuestion(item, "sentence", source))
+    : mode === "all"
+    ? shuffle(picked.map((item, i) => skillQuestion(item, coreReady(item) ? "sentence" : skills[i % 4], source)))
     : picked.map((item) => (mode === "speak" ? skillQuestion(item, "speaking", source) : directedQuestion(item, dir, mode, source)));
   stopMic();
   quiz = {
     dir, mode, index: 0, grade: null, done: false, correct: 0, misses: [],
     heard: "", listening: false, micError: "", typeInstead: false, played: false,
-    breakdown: { meaning: { correct: 0, total: 0 }, writing: { correct: 0, total: 0 }, listening: { correct: 0, total: 0 }, speaking: { correct: 0, total: 0 } },
+    breakdown: { meaning: { correct: 0, total: 0 }, writing: { correct: 0, total: 0 }, listening: { correct: 0, total: 0 }, speaking: { correct: 0, total: 0 }, sentence: { correct: 0, total: 0 } },
     questions,
   };
   renderQuiz();
@@ -701,7 +729,11 @@ function grade(given, spoken) {
   if (!quiz || quiz.grade) return;
   const q = quiz.questions[quiz.index];
   const lines = String(given).split("|").filter(Boolean);
-  const correct = spoken ? lines.some((line) => spokenMatch(q.answer, line)) : matches(q.answer, given, q.answerKorean);
+  const correct = q.skill === "sentence"
+    ? phraseMatch(q.word.korean, given)
+    : spoken
+      ? lines.some((line) => spokenMatch(q.answer, line))
+      : matches(q.answer, given, q.answerKorean);
   quiz.grade = { correct, given: lines[0] || given };
   if (correct) quiz.correct += 1;
   else quiz.misses.push(q.word.id);
@@ -730,24 +762,32 @@ function finishSpeech(heard) {
 }
 async function beginMic(q) {
   if (quiz.micBusy) return;
-  if (quiz.listening && micCapture) {
+  if (quiz.listening) {
     quiz.micBusy = true;
     quiz.listening = false;
+    const speech = (quiz.speechText || "").trim();
     const cap = micCapture;
-    const samples = cap.samples.slice();
-    const rate = cap.ctx.sampleRate;
+    const samples = cap ? cap.samples.slice() : [];
+    const rate = cap ? cap.ctx.sampleRate : 48000;
+    if (micRec) {
+      try { micRec.onend = null; micRec.stop(); } catch { /* already stopped */ }
+      micRec = null;
+    }
     releaseMic();
     const button = $("#micBtn");
     if (button) button.classList.remove("live");
-    const status = $("#micStatus");
-    if (status) status.textContent = "Checking what you said…";
     try {
+      if (speech) {
+        finishSpeech(speech);
+        return;
+      }
       const audio = concatFloat(samples);
-      if (rmsOf(audio) < 0.008) {
-        quiz.micError = "No sound from " + (micLabel || "that microphone") + ". Pick another one at the top.";
+      if (rmsOf(audio) < 0.002) {
+        quiz.micError = "No sound from " + (micLabel || "that microphone") + ". Speak while the bar is moving, then tap again.";
         renderQuiz();
         return;
       }
+      const status = $("#micStatus");
       if (status) status.textContent = transcriberPromise ? "Checking pronunciation…" : "Loading the listener. The first time takes a moment…";
       const transcriber = await getTranscriber();
       const result = await transcriber(downsample(audio, rate), { language: "korean", task: "transcribe" });
@@ -760,20 +800,60 @@ async function beginMic(q) {
     }
     return;
   }
-  const deviceId = $("#micDevice")?.value || localStorage.getItem(MIC_PREF) || "";
-  quiz.micBusy = true;
+  quiz.micSettled = false;
+  quiz.micError = "";
+  quiz.heard = "";
+  quiz.speechText = "";
+  quiz.listening = true;
+  const button = $("#micBtn");
+  if (button) button.classList.add("live");
   const status = $("#micStatus");
-  if (status) status.textContent = "Opening microphone…";
+  if (status) status.textContent = "Listening… speak, then tap the mic.";
+  const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (Ctor) {
+    try {
+      const rec = new Ctor();
+      micRec = rec;
+      rec.lang = "ko-KR";
+      rec.interimResults = true;
+      rec.continuous = true;
+      rec.maxAlternatives = 5;
+      rec.onresult = (event) => {
+        let text = "";
+        const alts = [];
+        for (let i = 0; i < event.results.length; i += 1) {
+          text += event.results[i][0]?.transcript || "";
+          for (let j = 0; j < event.results[i].length; j += 1) alts.push(event.results[i][j]?.transcript || "");
+        }
+        quiz.speechText = [text, ...alts].filter(Boolean).join("|");
+        quiz.heard = text.trim();
+        const heard = $("#heard");
+        if (heard && quiz.heard) heard.textContent = `Heard: ${quiz.heard}`;
+      };
+      rec.onerror = () => {};
+      rec.onend = () => {
+        if (quiz.listening && micRec === rec) {
+          try { rec.start(); } catch { /* browser ended the session */ }
+        }
+      };
+      rec.start();
+    } catch { micRec = null; }
+  }
+  const deviceId = $("#micDevice")?.value || localStorage.getItem(MIC_PREF) || "";
   try {
-    const audio = { echoCancellation: true, noiseSuppression: true, channelCount: 1 };
+    const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
     if (deviceId) audio.deviceId = { exact: deviceId };
     const stream = await navigator.mediaDevices.getUserMedia({ audio });
+    if (!quiz.listening) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
     const ctx = new AudioContext();
     await ctx.resume();
     const source = ctx.createMediaStreamSource(stream);
     const processor = ctx.createScriptProcessor(4096, 1, 1);
     const mute = ctx.createGain();
-    mute.gain.value = 0;
+    mute.gain.value = 0.0001;
     const samples = [];
     processor.onaudioprocess = (event) => {
       const data = event.inputBuffer.getChannelData(0);
@@ -781,7 +861,7 @@ async function beginMic(q) {
       let sum = 0;
       for (let i = 0; i < data.length; i += 1) sum += data[i] * data[i];
       const bar = $("#micLevel");
-      if (bar) bar.style.width = `${Math.min(100, Math.round(Math.sqrt(sum / data.length) * 400))}%`;
+      if (bar) bar.style.width = `${Math.min(100, Math.round(Math.sqrt(sum / data.length) * 500))}%`;
     };
     source.connect(processor);
     processor.connect(mute);
@@ -791,20 +871,14 @@ async function beginMic(q) {
     const chosen = track?.getSettings?.().deviceId || deviceId;
     if (chosen) localStorage.setItem(MIC_PREF, chosen);
     micCapture = { stream, ctx, source, processor, samples };
-    quiz.listening = true;
-    quiz.micSettled = false;
-    quiz.micError = "";
-    quiz.heard = "";
-    quiz.micPrimed = true;
-    const button = $("#micBtn");
-    if (button) button.classList.add("live");
     if (status) status.textContent = `Listening on ${micLabel}. Speak, then tap the mic.`;
     listMics(chosen);
   } catch (error) {
-    quiz.micError = micErrorText(error);
-    renderQuiz();
-  } finally {
-    quiz.micBusy = false;
+    if (!micRec && !quiz.heard) {
+      quiz.listening = false;
+      quiz.micError = micErrorText(error);
+      renderQuiz();
+    }
   }
 }
 
@@ -940,7 +1014,7 @@ function renderProgress() {
   </div>
   <div class="card-top" style="margin-top:1.2rem"><h2>Due for review</h2><button class="solid" id="quizDue" type="button" ${due.length ? "" : "disabled"}>Quiz due</button></div>
   ${due.length ? `<ul class="list" style="margin-top:0.6rem">${due.slice(0, 12).map((item) => `<li class="card card-top"><div><p class="ko" lang="ko">${esc(item.korean)}</p><p class="muted">${esc(item.english)}</p></div><span class="pill ${item.status}">${item.status}</span></li>`).join("")}</ul>` : `<p class="muted">Nothing is due. New words show up here until you review them.</p>`}
-  <p class="muted">A word is mastered only after 5 correct answers each in pronunciation, typing, and understanding. A miss on one skill drops that count by one.</p>`;
+  <p class="muted">A word is mastered after 5 correct answers each in pronunciation, typing, and understanding, and then 5 correct answers in a phrase or sentence.</p>`;
   $("#quizDue").onclick = () => {
     preset = { name: "Due review", wordIds: due.map((item) => item.id) };
     quiz = null;
