@@ -181,6 +181,8 @@ textarea.control { min-height: 5.5rem; resize: vertical; }
 }
 .mic.live { background: var(--accent); color: var(--ink); }
 .mic-wrap { text-align: center; }
+.level { height: 0.35rem; width: min(16rem, 80%); margin: 0.7rem auto 0; background: var(--raised); border-radius: 99px; overflow: hidden; }
+.level > span { display: block; height: 100%; width: 0; background: var(--accent); }
 .linkish { background: none; border: 0; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; padding: 0.4rem; }
 .bar > span { display: block; height: 100%; background: var(--accent); }
 .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
