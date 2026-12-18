@@ -253,7 +253,8 @@ function spokenMatch(expected, heard) {
   const said = hangulKey(heard);
   if (!target || !said) return false;
   if (target === said || said.includes(target)) return true;
-  const limit = target.length <= 2 ? 0 : target.length <= 5 ? 1 : 2;
+  if (target.includes(said) && said.length >= Math.max(2, target.length - 1)) return true;
+  const limit = target.length <= 4 ? 1 : Math.max(2, Math.floor(target.length / 3));
   return editDistance(target, said) <= limit;
 }
 let micRec = null;
@@ -553,7 +554,7 @@ function renderQuiz() {
     <div class="bar"><span style="width:${width}%"></span></div>
     <div class="panel" style="margin-top:0.8rem">
       <p class="muted">${line}</p>
-      ${q.listenOnly ? `<div class="actions" style="margin-top:0.8rem"><button class="ghost" id="replay" type="button">Play again</button></div>` : `<p class="prompt" lang="${q.promptLang}">${esc(q.prompt)}</p>${q.promptLang === "ko" ? hear(q.prompt, false) : ""}`}
+      ${q.listenOnly ? `<div class="actions" style="margin-top:0.8rem"><button class="ghost" id="replay" type="button">Play again</button></div>` : `<div class="prompt-row" style="margin-top:0.6rem"><p class="prompt" lang="${q.promptLang}">${esc(q.prompt)}</p>${q.promptLang === "ko" ? hear(q.prompt, false) : ""}</div>`}
       ${q.spoken ? `<p class="muted">${esc(q.word.english)}</p>` : ""}
       ${showChoices ? `<div class="options">${q.options.map((option, i) => {
         let cls = "option";
@@ -562,8 +563,8 @@ function renderQuiz() {
         return `<button class="${cls}" type="button" data-i="${i}" ${quiz.grade ? "disabled" : ""} lang="${q.answerKorean ? "ko" : "en"}">${esc(option)}</button>`;
       }).join("")}</div>` : ""}
       ${showType ? `<form id="typeForm" class="searchbar" style="margin-top:1rem"><input class="control" id="typed" lang="${q.answerKorean ? "ko" : "en"}" placeholder="${q.answerKorean ? "한국어" : "English"}" ${quiz.grade ? "disabled" : ""}><button class="solid" ${quiz.grade ? "disabled" : ""}>Check</button></form>` : ""}
-      ${showMic ? `<div class="mic-wrap"><button class="mic${quiz.listening ? " live" : ""}" id="micBtn" type="button" aria-label="Start microphone">${MIC}</button><p class="muted">${quiz.listening ? "Listening…" : "Tap the mic and say it in Korean"}</p><p id="heard" lang="ko">${quiz.heard ? `Heard: ${esc(quiz.heard)}` : ""}</p>${quiz.micError ? `<p class="bad-text">${esc(quiz.micError)}</p>` : ""}<button class="linkish" id="typeInstead" type="button">Type it instead</button></div>` : ""}
-      ${quiz.grade ? `<div class="feedback"><p class="${quiz.grade.correct ? "good-text" : "bad-text"}">${quiz.grade.correct ? "Correct" : "Not quite"}</p>${q.spoken && quiz.grade.given ? `<p class="muted" lang="ko">Heard: ${esc(quiz.grade.given)}</p>` : ""}<p class="actions">${hear(q.word.korean, false)} <span lang="ko">${esc(q.word.korean)}</span> <span class="muted">— ${esc(q.word.english)}</span></p>${q.word.notes ? `<p class="notes muted">${esc(q.word.notes)}</p>` : ""}<button class="solid" id="next" type="button" style="margin-top:0.6rem">${quiz.index + 1 >= quiz.questions.length ? "See score" : "Next"}</button></div>` : ""}
+      ${showMic ? `<div class="mic-wrap"><button class="mic${quiz.listening ? " live" : ""}" id="micBtn" type="button" aria-label="${quiz.listening ? "Stop and check" : "Start microphone"}">${MIC}</button><p class="muted">${quiz.listening ? "Listening… tap again when you finish" : "Tap the mic and say the Korean word"}</p><p id="heard" lang="ko">${quiz.heard ? `Heard: ${esc(quiz.heard)}` : ""}</p>${quiz.micError ? `<p class="bad-text">${esc(quiz.micError)}</p>` : ""}<button class="linkish" id="typeInstead" type="button">Type it instead</button></div>` : ""}
+      ${quiz.grade ? `<div class="feedback"><p class="${quiz.grade.correct ? "good-text" : "bad-text"}">${quiz.grade.correct ? "Correct" : "Not quite"}</p>${q.spoken && quiz.grade.given ? `<p class="muted" lang="ko">Heard: ${esc(quiz.grade.given)}</p>` : ""}<p class="prompt-row"><span class="ko" lang="ko">${esc(q.word.korean)}</span>${hear(q.word.korean, false)}<span class="muted">— ${esc(q.word.english)}</span></p>${q.word.notes ? `<p class="notes muted">${esc(q.word.notes)}</p>` : ""}<button class="solid" id="next" type="button" style="margin-top:0.6rem">${quiz.index + 1 >= quiz.questions.length ? "See score" : "Next"}</button></div>` : ""}
     </div>
   </section>`;
   main.querySelectorAll("[data-i]").forEach((button) => {
@@ -572,7 +573,13 @@ function renderQuiz() {
   const form = $("#typeForm");
   if (form) form.onsubmit = (event) => { event.preventDefault(); grade($("#typed").value); };
   if ($("#replay")) $("#replay").onclick = () => speakKorean(q.word.korean);
-  if ($("#micBtn")) $("#micBtn").onclick = () => startMic(q);
+  if ($("#micBtn")) $("#micBtn").onclick = () => {
+    if (quiz.listening && micRec) {
+      try { micRec.stop(); } catch { finishSpeech(quiz.heard); }
+      return;
+    }
+    startMic(q);
+  };
   if ($("#typeInstead")) $("#typeInstead").onclick = () => { stopMic(); quiz.typeInstead = true; quiz.micError = ""; renderQuiz(); };
   if ($("#next")) $("#next").onclick = () => {
     stopMic();
@@ -636,6 +643,17 @@ function grade(given, spoken) {
   stopMic();
   renderQuiz();
 }
+function finishSpeech(heard) {
+  if (!quiz || quiz.grade) return;
+  const lines = String(heard || "").split("|").map((line) => line.trim()).filter(Boolean);
+  if (!lines.length) {
+    quiz.listening = false;
+    quiz.micError = "No speech heard. Tap the mic and say the Korean word.";
+    renderQuiz();
+    return;
+  }
+  grade(lines.join("|"), true);
+}
 function startMic(q) {
   const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Ctor) {
@@ -650,17 +668,17 @@ function startMic(q) {
   rec.interimResults = true;
   rec.maxAlternatives = 5;
   rec.continuous = false;
+  const alts = [];
   quiz.listening = true;
   quiz.micError = "";
   quiz.heard = "";
   const button = $("#micBtn");
   if (button) button.classList.add("live");
   const status = button?.nextElementSibling;
-  if (status) status.textContent = "Listening…";
+  if (status) status.textContent = "Listening… tap again when you finish";
   rec.onresult = (event) => {
     let interim = "";
     let finalText = "";
-    const alts = [];
     for (let i = 0; i < event.results.length; i += 1) {
       const result = event.results[i];
       if (result.isFinal) {
@@ -668,19 +686,24 @@ function startMic(q) {
         for (let j = 0; j < result.length; j += 1) alts.push(result[j]?.transcript || "");
       } else interim += result[0]?.transcript || "";
     }
-    quiz.heard = finalText || interim;
+    quiz.heard = (finalText || interim).trim();
     const heard = $("#heard");
     if (heard) heard.textContent = quiz.heard ? `Heard: ${quiz.heard}` : "";
-    if (finalText) grade(alts.filter(Boolean).join("|"), true);
+    if (finalText && spokenMatch(q.answer, finalText)) finishSpeech(alts.concat(finalText).join("|"));
   };
   rec.onerror = (event) => {
     quiz.listening = false;
     if (event.error === "not-allowed" || event.error === "service-not-allowed") quiz.micError = "Microphone permission was blocked. Allow it, or type the word instead.";
     else if (event.error === "no-speech") quiz.micError = "No speech heard. Tap the mic and try again.";
     else if (event.error !== "aborted") quiz.micError = "Couldn't hear that. Try again.";
-    if (event.error !== "aborted") renderQuiz();
+    if (event.error !== "aborted" && !quiz.grade) renderQuiz();
   };
-  rec.onend = () => { quiz.listening = false; };
+  rec.onend = () => {
+    const pending = !quiz?.grade ? [quiz?.heard, ...alts].filter(Boolean).join("|") : "";
+    if (quiz) quiz.listening = false;
+    micRec = null;
+    if (pending) finishSpeech(pending);
+  };
   try { rec.start(); } catch { quiz.micError = "The microphone is already in use. Try again."; renderQuiz(); }
 }
 
@@ -691,11 +714,14 @@ function renderSets() {
   if (cards) {
     const cardItem = cards.list[cards.index];
     main.innerHTML = `<section>
-      <div class="card-top"><span class="muted">${cards.index + 1} / ${cards.list.length}</span><span class="actions">${hear(cardItem.korean, false)}<button class="quiet" id="exitCards" type="button">Exit</button></span></div>
-      <button class="flip" id="flip" type="button">
-        <p class="prompt" lang="ko">${esc(cardItem.korean)}</p>
-        ${cards.flipped ? `<p>${esc(cardItem.english)}</p>${cardItem.notes ? `<p class="notes muted">${esc(cardItem.notes)}</p>` : ""}` : `<p class="muted">Tap to reveal</p>`}
-      </button>
+      <div class="card-top"><span class="muted">${cards.index + 1} / ${cards.list.length}</span><button class="quiet" id="exitCards" type="button">Exit</button></div>
+      <div class="prompt-row">
+        <button class="flip" id="flip" type="button" style="flex:1">
+          <p class="prompt" lang="ko">${esc(cardItem.korean)}</p>
+          ${cards.flipped ? `<p>${esc(cardItem.english)}</p>${cardItem.notes ? `<p class="notes muted">${esc(cardItem.notes)}</p>` : ""}` : `<p class="muted">Tap to reveal</p>`}
+        </button>
+        ${hear(cardItem.korean, false)}
+      </div>
       <form id="cardForm" class="searchbar" style="margin-top:0.6rem"><input class="control" id="cardType" placeholder="Type the English, optional"><button class="solid" type="submit">Check</button></form>
       <p id="cardNote" class="muted">${esc(cards.note || "")}</p>
       ${cards.flipped ? `<div class="actions"><button class="ghost" id="againCard" type="button">Again</button><button class="solid" id="gotCard" type="button">Got it</button></div>` : ""}

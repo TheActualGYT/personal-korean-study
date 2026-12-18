@@ -145,6 +145,9 @@ textarea.control { min-height: 5.5rem; resize: vertical; }
 .empty { border: 1px dashed var(--line); border-radius: 1rem; text-align: center; padding: 2.2rem 1rem; }
 .panel { max-width: 36rem; margin: 0 auto; }
 .prompt { font-size: 1.8rem; margin: 0.6rem 0 0; }
+.prompt-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }
+.prompt-row .prompt { margin: 0; }
+.prompt-row .quiet { min-height: 2.25rem; width: 2.25rem; padding: 0; }
 .options { display: flex; flex-direction: column; gap: 0.45rem; margin-top: 1rem; }
 .option { text-align: left; min-height: 3rem; border-radius: 0.75rem; border: 1px solid var(--line); background: var(--raised); padding: 0.6rem 0.75rem; }
 .option.good { border-color: var(--good); color: var(--good); }
