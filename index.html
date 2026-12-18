@@ -9,6 +9,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=blur1">
+  <script>
+    (function () {
+      var host = location.hostname;
+      if (/\.vercel\.app$/.test(host) && host !== "personal-korean-study.vercel.app") {
+        location.replace("https://personal-korean-study.vercel.app" + location.pathname + location.search + location.hash);
+      }
+    })();
+  </script>
 </head>
 <body>
   <div class="app">
@@ -40,6 +48,6 @@
     </nav>
     <main id="main"></main>
   </div>
-  <script src="app.js?v=keep2"></script>
+  <script src="app.js?v=keep3"></script>
 </body>
 </html>

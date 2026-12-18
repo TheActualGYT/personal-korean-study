@@ -8,6 +8,7 @@ const FORVO = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d=
 const MIC = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" style="width:1.6rem;height:1.6rem"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const KEY = "gyeol-korean-study-v2";
 const BACKUP = "gyeol-korean-study-backup";
+const STABLE = "gyeol-notes-stable";
 const OLD_KEY = "gyeol-korean-study-v1";
 const THEME_KEY = "gyeol-theme";
 const DAY = 86400000;
@@ -75,15 +76,15 @@ function readBox(key) {
     return null;
   }
 }
+function fullest(keys) {
+  return keys
+    .map(readBox)
+    .filter((box) => box && Array.isArray(box.words) && box.words.length)
+    .sort((a, b) => b.words.length - a.words.length)[0] || null;
+}
 function load() {
-  const current = readBox(KEY);
-  const backup = readBox(BACKUP);
-  const older = readBox(OLD_KEY);
-  const data = (current && current.words.length && current)
-    || (backup && backup.words.length && backup)
-    || (older && older.words.length && older)
-    || current
-    || starter();
+  const fresh = fullest([KEY, BACKUP, STABLE]);
+  const data = fresh || fullest([OLD_KEY]) || readBox(KEY) || starter();
   data.words = Array.isArray(data.words) ? data.words.filter(Boolean) : [];
   data.sets = Array.isArray(data.sets) ? data.sets : [];
   if (data.studiedDate !== today()) {
@@ -94,13 +95,21 @@ function load() {
     if (!Array.isArray(item.tags)) item.tags = [];
     try { ensureSkills(item); } catch { /* keep the word */ }
   });
+  if (fresh && (!readBox(KEY) || readBox(KEY).words.length < fresh.words.length)) {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* keep the stable copy */ }
+  }
   return data;
 }
-function save() {
+function save(fromUser) {
   try {
     const json = JSON.stringify(state);
+    const stable = readBox(STABLE);
+    const stableCount = stable ? stable.words.length : 0;
     localStorage.setItem(KEY, json);
-    if (Array.isArray(state.words) && state.words.length > 0) localStorage.setItem(BACKUP, json);
+    if (state.words.length > 0 && (fromUser || state.words.length >= stableCount)) {
+      localStorage.setItem(BACKUP, json);
+      localStorage.setItem(STABLE, json);
+    }
     localStorage.setItem(THEME_KEY, state.theme);
   } catch {
     notice("This browser blocked saving. Allow site data, then add the word again.");
@@ -296,6 +305,13 @@ function setTab(next) {
 }
 
 function render() {
+  const lede = document.querySelector(".lede");
+  if (lede) {
+    const count = state.words.length;
+    lede.textContent = count
+      ? count + (count === 1 ? " word saved in this browser." : " words saved in this browser.")
+      : "Saved in this browser. Updating the site will not erase them.";
+  }
   if (tab === "words") renderWords();
   else if (tab === "quiz") renderQuiz();
   else if (tab === "sets") renderSets();
@@ -347,7 +363,7 @@ function renderWords() {
       }
       state.words = state.words.filter((item) => item.id !== button.dataset.del);
       state.sets.forEach((set) => { set.wordIds = set.wordIds.filter((id) => id !== button.dataset.del); });
-      save();
+      save(true);
       $("#wordList")?.remove();
       renderWords();
     };
@@ -426,7 +442,7 @@ function openWord(existing) {
     if (existing) Object.assign(existing, payload);
     else state.words.unshift(word(payload.korean, payload.english, payload.notes, payload.tags));
     if (!existing) state.words[0].status = payload.status;
-    const kept = save();
+    const kept = save(true);
     close();
     renderWords();
     if (kept) notice("Saved on this device.");
@@ -616,7 +632,7 @@ function grade(given, spoken) {
     if (correct) bucket.correct += 1;
   }
   applyAnswer(q.word, correct, q.skill);
-  save();
+  save(true);
   stopMic();
   renderQuiz();
 }
@@ -695,7 +711,7 @@ function renderSets() {
     };
     const advance = (correct) => {
       applyAnswer(cardItem, correct, "meaning");
-      save();
+      save(true);
       if (cards.index + 1 >= cards.list.length) cards = null;
       else { cards.index += 1; cards.flipped = false; cards.note = ""; }
       renderSets();
@@ -722,7 +738,7 @@ function renderSets() {
   main.querySelectorAll("[data-delset]").forEach((button) => {
     button.onclick = () => {
       state.sets = state.sets.filter((set) => set.id !== button.dataset.delset);
-      save();
+      save(true);
       renderSets();
     };
   });
@@ -777,7 +793,7 @@ function openSet(existing) {
     const name = new FormData(event.target).get("name").toString().trim();
     if (existing) { existing.name = name; existing.wordIds = [...picked]; }
     else state.sets.unshift({ id: uid(), name, wordIds: [...picked], createdAt: Date.now() });
-    save();
+    save(true);
     close();
     renderSets();
   };
@@ -819,7 +835,7 @@ document.addEventListener("click", (event) => {
 });
 $("#themeBtn").onclick = () => {
   state.theme = state.theme === "dark" ? "light" : "dark";
-  save();
+  save(true);
 };
 $("#exportBtn").onclick = () => {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -841,7 +857,7 @@ $("#importFile").onchange = async (event) => {
     state = raw;
     if (state.studiedDate !== today()) { state.studiedDate = today(); state.studiedToday = 0; }
     state.sets = state.sets || [];
-    save();
+    save(true);
     notice(`Imported ${state.words.length} words.`);
     render();
   } catch {
