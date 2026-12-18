@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=mic1">
+  <link rel="stylesheet" href="style.css?v=mic3">
   <script>
     (function () {
       var host = location.hostname;
@@ -40,14 +40,19 @@
       </div>
     </header>
     <p id="notice" class="notice hidden"></p>
-    <nav class="tabs" role="tablist">
+    <nav class="topnav">
+      <label class="mic-bar">Microphone
+        <select id="micDevice"></select>
+      </label>
+      <div class="tabs" role="tablist">
       <button class="tab active" data-tab="words" type="button">Words</button>
       <button class="tab" data-tab="quiz" type="button">Quiz</button>
       <button class="tab" data-tab="sets" type="button">Sets</button>
       <button class="tab" data-tab="progress" type="button">Progress</button>
+      </div>
     </nav>
     <main id="main"></main>
   </div>
-  <script src="app.js?v=mic2"></script>
+  <script src="app.js?v=mic3"></script>
 </body>
 </html>
