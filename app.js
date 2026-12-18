@@ -829,8 +829,10 @@ function finishSpeech(heard) {
   if (!line) {
     quiz.micSettled = true;
     quiz.listening = false;
-    quiz.heard = "";
-    quiz.micError = "I didn’t catch the word. Say it once, clearly, then tap the mic again.";
+    const raw = (quiz.raw || "").trim();
+    quiz.micError = raw
+      ? `Chrome heard “${raw}”, not the Korean word. Say it again.`
+      : `Chrome heard nothing${micLabel ? ` from ${micLabel}` : ""}. Click the lock icon, choose the mic you speak into, then try again.`;
     renderQuiz();
     return;
   }
@@ -845,70 +847,113 @@ function showHeard(text) {
 function beginMic(q) {
   if (quiz.micBusy || quiz.grade) return;
   const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (quiz.listening && micRec) {
-    quiz.listening = false;
-    const pending = quiz.heard;
-    try { micRec.stop(); } catch { finishSpeech(pending); }
-    window.setTimeout(() => {
-      if (!quiz || quiz.grade || quiz.micSettled) return;
-      finishSpeech(quiz.heard || pending);
-    }, 800);
-    return;
-  }
   if (!Ctor) {
     quiz.micError = "Pronunciation needs Chrome or Edge. This browser can’t hear Korean.";
     renderQuiz();
     return;
   }
-  stopMic();
-  const rec = new Ctor();
-  micRec = rec;
-  rec.lang = "ko-KR";
-  rec.continuous = true;
-  rec.interimResults = true;
-  rec.maxAlternatives = 3;
+  if (quiz.listening && micRec) {
+    quiz.stopping = true;
+    quiz.listening = false;
+    const status = $("#micStatus");
+    if (status) status.textContent = "Checking…";
+    try { micRec.stop(); } catch { finishSpeech(quiz.heard); }
+    window.setTimeout(() => {
+      if (!quiz || quiz.grade || quiz.micSettled) return;
+      finishSpeech(quiz.heard);
+    }, 2500);
+    return;
+  }
+  if (quiz.listening) return;
   quiz.listening = true;
+  quiz.stopping = false;
   quiz.micSettled = false;
   quiz.micError = "";
   quiz.heard = "";
+  quiz.raw = "";
   const button = $("#micBtn");
   if (button) button.classList.add("live");
   const status = $("#micStatus");
-  if (status) status.textContent = "Listening… speak now. Korean shows up here as you talk.";
-  rec.onresult = (event) => {
-    if (!quiz || quiz.grade) return;
-    const result = event.results[event.results.length - 1];
-    let best = "";
-    for (let i = 0; i < result.length; i += 1) {
-      const text = cleanHeard(result[i]?.transcript || "");
-      if (!text) continue;
-      if (!best || spokenMatch(q.answer, text)) best = text;
+  if (status) status.textContent = "Opening the microphone…";
+  const deviceId = $("#micDevice")?.value || localStorage.getItem(MIC_PREF) || "";
+  const startRec = (label) => {
+    if (!quiz || quiz.grade || quiz.stopping) return;
+    if (micRec) {
+      try { micRec.onend = null; micRec.abort(); } catch { /* none */ }
+      micRec = null;
     }
-    if (!best) return;
-    showHeard(best);
-    if (spokenMatch(q.answer, best)) finishSpeech(best);
-  };
-  rec.onerror = (event) => {
-    if (!quiz || quiz.grade || event.error === "aborted" || event.error === "no-speech") return;
-    quiz.listening = false;
-    quiz.micSettled = true;
-    if (event.error === "not-allowed" || event.error === "service-not-allowed") quiz.micError = "Allow the microphone in the address bar, choose the mic you speak into, then try again.";
-    else if (event.error === "network") quiz.micError = "Korean dictation needs a network connection. Try again.";
-    else if (event.error === "audio-capture") quiz.micError = "Chrome couldn’t open a microphone. Click the lock icon and choose the mic you speak into.";
-    else quiz.micError = "Chrome couldn’t hear Korean. Try again, or type it.";
-    renderQuiz();
-  };
-  rec.onend = () => {
-    if (quiz?.listening && !quiz.grade && micRec === rec) {
-      try { rec.start(); } catch { /* session ended */ }
+    const rec = new Ctor();
+    micRec = rec;
+    rec.lang = "ko-KR";
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 3;
+    quiz.listening = true;
+    if (label) micLabel = label;
+    if (status) status.textContent = `Listening on ${micLabel || "the microphone"}. Say the word.`;
+    rec.onresult = (event) => {
+      if (!quiz || quiz.grade) return;
+      const result = event.results[event.results.length - 1];
+      let raw = "";
+      let best = "";
+      for (let i = 0; i < result.length; i += 1) {
+        const text = (result[i]?.transcript || "").replace(/\s+/g, " ").trim();
+        if (text && !raw) raw = text;
+        const clean = cleanHeard(text);
+        if (clean && (!best || spokenMatch(q.answer, clean))) best = clean;
+      }
+      if (raw) quiz.raw = raw;
+      if (best) quiz.heard = best;
+      if (best || raw) showHeard(best || raw);
+      if (best && (result.isFinal || spokenMatch(q.answer, best))) finishSpeech(best);
+    };
+    rec.onerror = (event) => {
+      if (!quiz || quiz.grade || event.error === "aborted" || event.error === "no-speech") return;
+      quiz.listening = false;
+      quiz.micSettled = true;
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") quiz.micError = "Allow the microphone in the address bar, choose the mic you speak into, then try again.";
+      else if (event.error === "network") quiz.micError = "Korean dictation needs a network connection. Try again.";
+      else if (event.error === "audio-capture") quiz.micError = "That microphone is busy. Close other apps using it, then try again.";
+      else quiz.micError = "Chrome couldn’t hear Korean. Try again, or type it.";
+      renderQuiz();
+    };
+    rec.onend = () => {
+      if (!quiz || quiz.grade || quiz.micSettled) return;
+      if (quiz.stopping || quiz.heard) {
+        finishSpeech(quiz.heard);
+        return;
+      }
+      if (quiz.listening && micRec === rec) {
+        window.setTimeout(() => {
+          if (!quiz?.listening || quiz.grade || micRec !== rec) return;
+          try { rec.start(); } catch { /* wait for the next tap */ }
+        }, 300);
+      }
+    };
+    try { rec.start(); }
+    catch {
+      quiz.listening = false;
+      quiz.micError = "Tap the mic once more to start.";
+      renderQuiz();
     }
   };
-  try { rec.start(); }
-  catch {
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  if (deviceId) audio.deviceId = { exact: deviceId };
+  navigator.mediaDevices.getUserMedia({ audio }).catch(() => navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  })).then((stream) => {
+    const track = stream.getAudioTracks()[0];
+    const label = track?.label || "";
+    const chosen = track?.getSettings?.().deviceId || deviceId;
+    if (chosen) localStorage.setItem(MIC_PREF, chosen);
+    stream.getTracks().forEach((item) => item.stop());
+    listMics(chosen);
+    startRec(label);
+  }).catch((error) => {
     quiz.listening = false;
-    quiz.micError = "Tap the mic once more to start.";
+    quiz.micError = micErrorText(error);
     renderQuiz();
-  }
+  });
 }
 
 function wordsIn(set) {
