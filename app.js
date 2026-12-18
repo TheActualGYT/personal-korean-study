@@ -695,7 +695,7 @@ function renderQuiz() {
       <label class="field" id="dirField">Direction<select class="control" id="dir"><option value="ko-en">Korean → English</option><option value="en-ko">English → Korean</option></select></label>
       <label class="field">Questions<input class="control" id="count" type="number" min="1" max="50" value="8"></label>
       ${preset ? "" : `<label class="field">Only these tags<input class="control" id="only" placeholder="Slang, Unit 6"></label>`}
-      <p id="micNote" class="muted">${micOk ? "Pronunciation uses Chrome’s Korean dictation. If Heard stays empty, click the lock icon and set Microphone to the one you speak into." : "This browser can't hear Korean. You can type those answers. Chrome or Edge can use the mic."}</p>
+      <p id="micNote" class="muted">Pronunciation records the microphone you picked above. The bar has to move while you talk.</p>
       <p id="quizErr" class="bad-text hidden"></p>
       <div class="actions"><button class="solid" id="start" type="button">Start</button>${preset ? `<button class="ghost" id="clearPreset" type="button">Clear set</button>` : ""}</div>
     </section>`;
@@ -743,7 +743,7 @@ function renderQuiz() {
         return `<button class="${cls}" type="button" data-i="${i}" ${quiz.grade ? "disabled" : ""} lang="${q.answerKorean ? "ko" : "en"}">${esc(option)}</button>`;
       }).join("")}</div>` : ""}
       ${showType ? `<form id="typeForm" class="searchbar" style="margin-top:1rem"><input class="control" id="typed" lang="${q.answerKorean ? "ko" : "en"}" placeholder="${q.skill === "sentence" ? "문장으로 답하세요" : q.answerKorean ? "한국어" : "English"}" ${quiz.grade ? "disabled" : ""}><button class="solid" ${quiz.grade ? "disabled" : ""}>Check</button></form>` : ""}
-      ${showMic ? `<div class="mic-wrap"><button class="mic${quiz.listening ? " live" : ""}" id="micBtn" type="button" aria-label="${quiz.listening ? "Stop and check" : "Start microphone"}">${MIC}</button><p class="muted" id="micStatus">${quiz.listening ? "Listening… speak now." : "Tap the mic and say the Korean word. What Chrome hears shows up below."}</p><p id="heard" lang="ko">${quiz.heard ? `Heard: ${esc(quiz.heard)}` : ""}</p>${quiz.micError ? `<p class="bad-text">${esc(quiz.micError)}</p>` : ""}<button class="linkish" id="typeInstead" type="button">Type it instead</button></div>` : ""}
+      ${showMic ? `<div class="mic-wrap"><button class="mic${quiz.listening ? " live" : ""}" id="micBtn" type="button" aria-label="${quiz.listening ? "Stop and check" : "Start microphone"}">${MIC}</button><div class="level"><span id="micLevel"></span></div><p class="muted" id="micStatus">${quiz.listening ? "Listening…" : "Tap the mic, say the word while the bar moves, then tap again."}</p><p id="heard" lang="ko">${quiz.heard ? `Heard: ${esc(quiz.heard)}` : ""}</p>${quiz.micError ? `<p class="bad-text">${esc(quiz.micError)}</p>` : ""}<button class="linkish" id="typeInstead" type="button">Type it instead</button></div>` : ""}
       ${quiz.grade ? `<div class="feedback"><p class="${quiz.grade.correct ? "good-text" : "bad-text"}">${quiz.grade.correct ? "Correct" : "Not quite"}</p>${q.spoken && quiz.grade.given ? `<p class="muted" lang="ko">Heard: ${esc(quiz.grade.given)}</p>` : ""}<p class="prompt-row"><span class="ko" lang="ko">${esc(q.word.korean)}</span>${hear(q.word.korean, false)}<span class="muted">— ${esc(q.word.english)}</span></p>${q.word.notes ? `<p class="notes muted">${esc(q.word.notes)}</p>` : ""}<button class="solid" id="next" type="button" style="margin-top:0.6rem">${quiz.index + 1 >= quiz.questions.length ? "See score" : "Next"}</button></div>` : ""}
     </div>
   </section>`;
@@ -846,109 +846,98 @@ function showHeard(text) {
 }
 function beginMic(q) {
   if (quiz.micBusy || quiz.grade) return;
-  const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Ctor) {
-    quiz.micError = "Pronunciation needs Chrome or Edge. This browser can’t hear Korean.";
-    renderQuiz();
-    return;
-  }
-  if (quiz.listening && micRec) {
-    quiz.stopping = true;
+  if (quiz.listening && !micCapture) return;
+  if (quiz.listening && micCapture) {
+    quiz.micBusy = true;
+    const cap = micCapture;
+    const samples = cap.samples.slice();
+    const rate = cap.ctx.sampleRate || 48000;
+    const peak = cap.peak || 0;
     quiz.listening = false;
+    releaseMic();
+    const button = $("#micBtn");
+    if (button) button.classList.remove("live");
     const status = $("#micStatus");
-    if (status) status.textContent = "Checking…";
-    try { micRec.stop(); } catch { finishSpeech(quiz.heard); }
-    window.setTimeout(() => {
-      if (!quiz || quiz.grade || quiz.micSettled) return;
-      finishSpeech(quiz.heard);
-    }, 2500);
+    const raw = concatFloat(samples);
+    if (peak < 0.02 && rmsOf(raw) < 0.008) {
+      quiz.micSettled = true;
+      quiz.micError = "The bar didn’t move, so that microphone sent silence. Speak closer, watch the bar, then tap again.";
+      renderQuiz();
+      quiz.micBusy = false;
+      return;
+    }
+    if (status) status.textContent = "Checking your Korean…";
+    getTranscriber().then(async (transcriber) => {
+      const once = peakNormalize(downsample(trimSilence(raw), rate));
+      const gap = new Float32Array(1600);
+      const url = wavUrl(concatFloat([once, gap, once]), 16000);
+      try {
+        const result = await transcriber(url, { language: "korean", task: "transcribe", return_timestamps: false });
+        const line = chooseHeard(q.answer, [result?.text]);
+        if (!line) {
+          quiz.micSettled = true;
+          quiz.micError = "Your microphone picked you up. Say the word once more, a little slower.";
+          renderQuiz();
+          return;
+        }
+        finishSpeech(line);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }).catch((error) => {
+      quiz.micSettled = true;
+      quiz.micError = error?.message || "Couldn't check that. Type it instead.";
+      renderQuiz();
+    }).finally(() => { quiz.micBusy = false; });
     return;
   }
-  if (quiz.listening) return;
+  const deviceId = $("#micDevice")?.value || localStorage.getItem(MIC_PREF) || "";
   quiz.listening = true;
-  quiz.stopping = false;
   quiz.micSettled = false;
   quiz.micError = "";
   quiz.heard = "";
-  quiz.raw = "";
-  const button = $("#micBtn");
-  if (button) button.classList.add("live");
+  const live = $("#micBtn");
+  if (live) live.classList.add("live");
   const status = $("#micStatus");
   if (status) status.textContent = "Opening the microphone…";
-  const deviceId = $("#micDevice")?.value || localStorage.getItem(MIC_PREF) || "";
-  const startRec = (label) => {
-    if (!quiz || quiz.grade || quiz.stopping) return;
-    if (micRec) {
-      try { micRec.onend = null; micRec.abort(); } catch { /* none */ }
-      micRec = null;
-    }
-    const rec = new Ctor();
-    micRec = rec;
-    rec.lang = "ko-KR";
-    rec.continuous = false;
-    rec.interimResults = true;
-    rec.maxAlternatives = 3;
-    quiz.listening = true;
-    if (label) micLabel = label;
-    if (status) status.textContent = `Listening on ${micLabel || "the microphone"}. Say the word.`;
-    rec.onresult = (event) => {
-      if (!quiz || quiz.grade) return;
-      const result = event.results[event.results.length - 1];
-      let raw = "";
-      let best = "";
-      for (let i = 0; i < result.length; i += 1) {
-        const text = (result[i]?.transcript || "").replace(/\s+/g, " ").trim();
-        if (text && !raw) raw = text;
-        const clean = cleanHeard(text);
-        if (clean && (!best || spokenMatch(q.answer, clean))) best = clean;
-      }
-      if (raw) quiz.raw = raw;
-      if (best) quiz.heard = best;
-      if (best || raw) showHeard(best || raw);
-      if (best && (result.isFinal || spokenMatch(q.answer, best))) finishSpeech(best);
-    };
-    rec.onerror = (event) => {
-      if (!quiz || quiz.grade || event.error === "aborted" || event.error === "no-speech") return;
-      quiz.listening = false;
-      quiz.micSettled = true;
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") quiz.micError = "Allow the microphone in the address bar, choose the mic you speak into, then try again.";
-      else if (event.error === "network") quiz.micError = "Korean dictation needs a network connection. Try again.";
-      else if (event.error === "audio-capture") quiz.micError = "That microphone is busy. Close other apps using it, then try again.";
-      else quiz.micError = "Chrome couldn’t hear Korean. Try again, or type it.";
-      renderQuiz();
-    };
-    rec.onend = () => {
-      if (!quiz || quiz.grade || quiz.micSettled) return;
-      if (quiz.stopping || quiz.heard) {
-        finishSpeech(quiz.heard);
-        return;
-      }
-      if (quiz.listening && micRec === rec) {
-        window.setTimeout(() => {
-          if (!quiz?.listening || quiz.grade || micRec !== rec) return;
-          try { rec.start(); } catch { /* wait for the next tap */ }
-        }, 300);
-      }
-    };
-    try { rec.start(); }
-    catch {
-      quiz.listening = false;
-      quiz.micError = "Tap the mic once more to start.";
-      renderQuiz();
-    }
-  };
+  getTranscriber().catch(() => {});
   const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   if (deviceId) audio.deviceId = { exact: deviceId };
   navigator.mediaDevices.getUserMedia({ audio }).catch(() => navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  })).then((stream) => {
+  })).then(async (stream) => {
+    if (!quiz?.listening) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    const ctx = new AudioContext();
+    await ctx.resume();
+    const source = ctx.createMediaStreamSource(stream);
+    const processor = ctx.createScriptProcessor(4096, 1, 1);
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    const samples = [];
+    const capture = { stream, ctx, source, processor, samples, peak: 0 };
+    processor.onaudioprocess = (event) => {
+      const data = event.inputBuffer.getChannelData(0);
+      samples.push(new Float32Array(data));
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 1) sum += data[i] * data[i];
+      const level = Math.sqrt(sum / data.length);
+      if (level > capture.peak) capture.peak = level;
+      const bar = $("#micLevel");
+      if (bar) bar.style.width = `${Math.min(100, Math.round(level * 700))}%`;
+    };
+    source.connect(processor);
+    processor.connect(mute);
+    mute.connect(ctx.destination);
     const track = stream.getAudioTracks()[0];
-    const label = track?.label || "";
+    micLabel = track?.label || "Microphone";
     const chosen = track?.getSettings?.().deviceId || deviceId;
     if (chosen) localStorage.setItem(MIC_PREF, chosen);
-    stream.getTracks().forEach((item) => item.stop());
+    micCapture = capture;
+    if (status) status.textContent = `Listening on ${micLabel}. Speak while the bar moves, then tap again.`;
     listMics(chosen);
-    startRec(label);
   }).catch((error) => {
     quiz.listening = false;
     quiz.micError = micErrorText(error);
