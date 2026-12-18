@@ -30,18 +30,28 @@ html.light {
 }
 * { box-sizing: border-box; scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
-html { -webkit-font-smoothing: antialiased; }
+html { -webkit-font-smoothing: antialiased; background: var(--bg); }
 body {
   margin: 0;
-  background-color: var(--bg);
-  background-image:
-    linear-gradient(to right, color-mix(in oklab, var(--accent) 18%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in oklab, var(--accent) 18%, transparent) 1px, transparent 1px);
-  background-size: 56px 56px;
-  background-attachment: fixed;
+  position: relative;
+  z-index: 0;
+  background: transparent;
   color: var(--fg);
   font-family: Outfit, ui-sans-serif, system-ui, sans-serif;
   line-height: 1.5;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: -48px;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--accent) 28%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--accent) 28%, transparent) 1px, transparent 1px);
+  background-size: 56px 56px;
+  filter: blur(8px);
 }
 :lang(ko) {
   font-family: "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
