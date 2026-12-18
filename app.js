@@ -298,6 +298,25 @@ function rmsOf(buffer) {
   for (let i = 0; i < buffer.length; i += 1) sum += buffer[i] * buffer[i];
   return Math.sqrt(sum / buffer.length);
 }
+function trimSilence(buffer) {
+  const win = 480;
+  const loud = 0.012;
+  let start = 0;
+  let end = buffer.length;
+  while (start + win < end && rmsOf(buffer.subarray(start, start + win)) < loud) start += win;
+  while (end - win > start && rmsOf(buffer.subarray(end - win, end)) < loud) end -= win;
+  if (end - start < 1600) return buffer;
+  const pad = 1600;
+  return buffer.subarray(Math.max(0, start - pad), Math.min(buffer.length, end + pad));
+}
+function cleanHeard(text, seconds) {
+  let heard = String(text || "").replace(/\s+/g, " ").trim();
+  heard = heard.replace(/^[.,!?~\s]+|[.,!?~\s]+$/g, "");
+  if (!heard || /자막|구독|시청|mbc|뉴스|thank you for watching/i.test(heard)) return "";
+  const first = heard.split(/[.!?。]/).map((part) => part.trim()).filter(Boolean)[0] || heard;
+  if (seconds < 5) heard = first;
+  return heard;
+}
 function downsample(buffer, fromRate) {
   if (fromRate === 16000) return buffer;
   const ratio = fromRate / 16000;
@@ -317,7 +336,7 @@ function getTranscriber() {
     transcriberPromise = import("https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2").then(({ pipeline, env }) => {
       env.allowLocalModels = false;
       env.useBrowserCache = true;
-      return pipeline("automatic-speech-recognition", "Xenova/whisper-tiny");
+      return pipeline("automatic-speech-recognition", "Xenova/whisper-base");
     }).catch((error) => {
       transcriberPromise = null;
       throw error;
@@ -749,49 +768,45 @@ function grade(given, spoken) {
 }
 function finishSpeech(heard) {
   if (!quiz || quiz.grade || quiz.micSettled) return;
-  const lines = String(heard || "").split("|").map((line) => line.trim()).filter(Boolean);
-  if (!lines.length) {
+  const line = String(heard || "").trim();
+  if (!line) {
     quiz.micSettled = true;
     quiz.listening = false;
     quiz.micError = "That microphone didn't pick up a word. Speak closer, then tap again.";
     renderQuiz();
     return;
   }
-  quiz.heard = lines[0];
-  grade(lines.join("|"), true);
+  quiz.heard = line;
+  grade(line, true);
 }
 async function beginMic(q) {
   if (quiz.micBusy) return;
   if (quiz.listening) {
     quiz.micBusy = true;
     quiz.listening = false;
-    const speech = (quiz.speechText || "").trim();
     const cap = micCapture;
     const samples = cap ? cap.samples.slice() : [];
     const rate = cap ? cap.ctx.sampleRate : 48000;
-    if (micRec) {
-      try { micRec.onend = null; micRec.stop(); } catch { /* already stopped */ }
-      micRec = null;
-    }
     releaseMic();
     const button = $("#micBtn");
     if (button) button.classList.remove("live");
+    const status = $("#micStatus");
     try {
-      if (speech) {
-        finishSpeech(speech);
-        return;
-      }
-      const audio = concatFloat(samples);
-      if (rmsOf(audio) < 0.002) {
+      const audio = trimSilence(concatFloat(samples));
+      const seconds = audio.length / rate;
+      if (rmsOf(audio) < 0.008 || seconds < 0.25) {
         quiz.micError = "No sound from " + (micLabel || "that microphone") + ". Speak while the bar is moving, then tap again.";
         renderQuiz();
         return;
       }
-      const status = $("#micStatus");
-      if (status) status.textContent = transcriberPromise ? "Checking pronunciation…" : "Loading the listener. The first time takes a moment…";
+      if (status) status.textContent = transcriberPromise ? "Checking what you said…" : "Loading the listener. The first time takes a moment…";
       const transcriber = await getTranscriber();
-      const result = await transcriber(downsample(audio, rate), { language: "korean", task: "transcribe" });
-      finishSpeech(String(result?.text || "").trim());
+      const result = await transcriber(downsample(audio, rate), {
+        language: "korean",
+        task: "transcribe",
+        return_timestamps: false,
+      });
+      finishSpeech(cleanHeard(result?.text, seconds));
     } catch (error) {
       quiz.micError = error?.message || "Couldn't check that. You can type it instead.";
       renderQuiz();
@@ -803,45 +818,15 @@ async function beginMic(q) {
   quiz.micSettled = false;
   quiz.micError = "";
   quiz.heard = "";
-  quiz.speechText = "";
   quiz.listening = true;
-  const button = $("#micBtn");
-  if (button) button.classList.add("live");
+  const live = $("#micBtn");
+  if (live) live.classList.add("live");
   const status = $("#micStatus");
   if (status) status.textContent = "Listening… speak, then tap the mic.";
-  const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (Ctor) {
-    try {
-      const rec = new Ctor();
-      micRec = rec;
-      rec.lang = "ko-KR";
-      rec.interimResults = true;
-      rec.continuous = true;
-      rec.maxAlternatives = 5;
-      rec.onresult = (event) => {
-        let text = "";
-        const alts = [];
-        for (let i = 0; i < event.results.length; i += 1) {
-          text += event.results[i][0]?.transcript || "";
-          for (let j = 0; j < event.results[i].length; j += 1) alts.push(event.results[i][j]?.transcript || "");
-        }
-        quiz.speechText = [text, ...alts].filter(Boolean).join("|");
-        quiz.heard = text.trim();
-        const heard = $("#heard");
-        if (heard && quiz.heard) heard.textContent = `Heard: ${quiz.heard}`;
-      };
-      rec.onerror = () => {};
-      rec.onend = () => {
-        if (quiz.listening && micRec === rec) {
-          try { rec.start(); } catch { /* browser ended the session */ }
-        }
-      };
-      rec.start();
-    } catch { micRec = null; }
-  }
+  getTranscriber().catch(() => {});
   const deviceId = $("#micDevice")?.value || localStorage.getItem(MIC_PREF) || "";
   try {
-    const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
+    const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     if (deviceId) audio.deviceId = { exact: deviceId };
     const stream = await navigator.mediaDevices.getUserMedia({ audio });
     if (!quiz.listening) {
@@ -853,7 +838,7 @@ async function beginMic(q) {
     const source = ctx.createMediaStreamSource(stream);
     const processor = ctx.createScriptProcessor(4096, 1, 1);
     const mute = ctx.createGain();
-    mute.gain.value = 0.0001;
+    mute.gain.value = 0;
     const samples = [];
     processor.onaudioprocess = (event) => {
       const data = event.inputBuffer.getChannelData(0);
@@ -874,11 +859,9 @@ async function beginMic(q) {
     if (status) status.textContent = `Listening on ${micLabel}. Speak, then tap the mic.`;
     listMics(chosen);
   } catch (error) {
-    if (!micRec && !quiz.heard) {
-      quiz.listening = false;
-      quiz.micError = micErrorText(error);
-      renderQuiz();
-    }
+    quiz.listening = false;
+    quiz.micError = micErrorText(error);
+    renderQuiz();
   }
 }
 
